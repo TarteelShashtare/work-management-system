@@ -4,10 +4,12 @@ package com.example.demo.service;
 import com.example.demo.dto.CreateUserRequest;
 import com.example.demo.dto.UpdateUserRequest;
 import com.example.demo.dto.UserResponse;
+import com.example.demo.entity.Organization;
 import com.example.demo.entity.User;
 import com.example.demo.exception.ResourceNotFoundException;
 import com.example.demo.exception.DuplicateResourceException;
 import com.example.demo.repository.UserRepository;
+import com.example.demo.repository.OrganizationRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -16,9 +18,14 @@ import java.util.List;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final OrganizationRepository organizationRepository;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(
+            UserRepository userRepository,
+            OrganizationRepository organizationRepository) {
+
         this.userRepository = userRepository;
+        this.organizationRepository = organizationRepository;
     }
 
     // Create User
@@ -93,6 +100,24 @@ public class UserService {
         userRepository.save(user);
     }
 
+    // Assign User To Organization
+    public UserResponse assignUserToOrganization(Long userId, Long organizationId) {
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "User not found with id: " + userId));
+
+        Organization organization = organizationRepository.findById(organizationId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Organization not found with id: " + organizationId));
+
+        user.setOrganization(organization);
+
+        User updatedUser = userRepository.save(user);
+
+        return mapToResponse(updatedUser);
+    }
+
     // Convert User Entity to UserResponse DTO
     private UserResponse mapToResponse(User user) {
 
@@ -109,3 +134,4 @@ public class UserService {
         return response;
     }
 }
+

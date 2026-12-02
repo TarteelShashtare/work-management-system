@@ -46,4 +46,13 @@ public class UserController {
         userService.deactivateUser(id);
     }
 
+    // Assign User To Organization
+    @PatchMapping("/{userId}/organization/{organizationId}")
+    public UserResponse assignUserToOrganization(
+            @PathVariable Long userId,
+            @PathVariable Long organizationId) {
+
+        return userService.assignUserToOrganization(userId, organizationId);
+    }
+
 }

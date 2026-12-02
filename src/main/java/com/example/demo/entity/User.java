@@ -1,6 +1,10 @@
+
 package com.example.demo.entity;
+
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 @Entity
 @Table(name = "users")
 public class User {
@@ -11,18 +15,31 @@ public class User {
 
     @Column(name = "name", nullable = false, length = 100)
     private String name;
+
     @Column(name = "email", nullable = false, unique = true, length = 150)
     private String email;
+
+    @JsonIgnore
     @Column(name = "password", nullable = false, length = 255)
     private String password;
+
     @Column(name = "role", nullable = false, length = 50)
     private String role;
+
     @Column(name = "active", nullable = false)
     private Boolean active = true;
+
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now();
@@ -34,6 +51,8 @@ public class User {
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
+
+
 
     public void setId(Long id) {
         this.id = id;
@@ -67,6 +86,12 @@ public class User {
         this.updatedAt = updatedAt;
     }
 
+    public void setOrganization(Organization organization) {
+        this.organization = organization;
+    }
+
+
+
     public Long getId() {
         return id;
     }
@@ -97,5 +122,9 @@ public class User {
 
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Organization getOrganization() {
+        return organization;
     }
 }
