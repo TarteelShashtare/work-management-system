@@ -27,14 +27,26 @@ public class TaskController {
         return taskService.createTask(request);
     }
 
-    @GetMapping
-    public List<TaskResponse> getAllTasks() {
-        return taskService.getAllTasks();
-    }
 
-    @GetMapping("/{id}")
-    public TaskResponse getTaskById(@PathVariable Long id) {
-        return taskService.getTaskById(id);
+    @GetMapping
+    public List<TaskResponse> getAllTasks(
+            @RequestParam(required = false) TaskStatus status,
+            @RequestParam(required = false) TaskPriority priority,
+            @RequestParam(required = false) Long assigneeId,
+            @RequestParam(required = false) Long projectId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "DESC") String direction) {
+
+        return taskService.searchTasks(
+                status,
+                priority,
+                assigneeId,
+                projectId,
+                keyword,
+                sortBy,
+                direction
+        );
     }
 
     @PutMapping("/{id}")
