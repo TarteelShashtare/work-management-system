@@ -10,6 +10,9 @@ import com.example.demo.repository.ProjectRepository;
 import com.example.demo.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.example.demo.repository.TaskSpecification;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;
 
@@ -39,6 +42,45 @@ public class TaskService {
 
     public List<TaskResponse> getAllTasks() {
         return taskRepository.findAll()
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+    public List<TaskResponse> searchTasks(
+            TaskStatus status,
+            TaskPriority priority,
+            Long assigneeId,
+            Long projectId,
+            String keyword,
+            String sortBy,
+            String direction) {
+
+        List<String> allowedSortFields = List.of(
+                "id", "title", "dueDate",
+                "createdAt", "updatedAt", "status", "priority"
+        );
+
+        if (!allowedSortFields.contains(sortBy)) {
+            throw new IllegalArgumentException("Invalid sort field");
+        }
+
+        Sort.Direction sortDirection =
+                Sort.Direction.fromString(direction);
+
+        Sort sort = Sort.by(sortDirection, sortBy);
+
+        Specification<Task> specification =
+                (root, query, criteriaBuilder) ->
+                        criteriaBuilder.conjunction();
+
+        specification = specification
+                .and(TaskSpecification.hasStatus(status))
+                .and(TaskSpecification.hasPriority(priority))
+                .and(TaskSpecification.hasAssignee(assigneeId))
+                .and(TaskSpecification.hasProject(projectId))
+                .and(TaskSpecification.search(keyword));
+
+        return taskRepository.findAll(specification, sort)
                 .stream()
                 .map(this::mapToResponse)
                 .toList();
