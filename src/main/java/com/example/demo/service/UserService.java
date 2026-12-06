@@ -11,6 +11,7 @@ import com.example.demo.exception.DuplicateResourceException;
 import com.example.demo.repository.UserRepository;
 import com.example.demo.repository.OrganizationRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 
@@ -19,13 +20,16 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final OrganizationRepository organizationRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public UserService(
             UserRepository userRepository,
-            OrganizationRepository organizationRepository) {
+            OrganizationRepository organizationRepository,
+            PasswordEncoder passwordEncoder) {
 
         this.userRepository = userRepository;
         this.organizationRepository = organizationRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     // Create User
@@ -39,7 +43,10 @@ public class UserService {
 
         user.setName(request.getName());
         user.setEmail(request.getEmail());
-        user.setPassword(request.getPassword());
+
+        // Encrypt password before saving
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+
         user.setRole(request.getRole());
         user.setActive(true);
 
