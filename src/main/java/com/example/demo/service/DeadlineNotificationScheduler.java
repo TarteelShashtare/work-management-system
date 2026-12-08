@@ -23,7 +23,8 @@ public class DeadlineNotificationScheduler {
         this.notificationService = notificationService;
     }
 
-    @Scheduled(fixedRate = 3600000)
+    // Run every morning at 8:00 AM
+    @Scheduled(cron = "0 0 8 * * *", zone = "Asia/Gaza")
     public void checkUpcomingDeadlines() {
 
         LocalDate today = LocalDate.now();
@@ -44,5 +45,9 @@ public class DeadlineNotificationScheduler {
             );
         }
     }
-}
 
+    // Manually run the scheduler for testing
+    public void runNowForTesting() {
+        checkUpcomingDeadlines();
+    }
+}
