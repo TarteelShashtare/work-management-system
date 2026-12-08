@@ -27,17 +27,20 @@ public class TaskService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final ActivityService activityService;
+    private final NotificationService notificationService;
 
     public TaskService(
             TaskRepository taskRepository,
             ProjectRepository projectRepository,
             UserRepository userRepository,
-            ActivityService activityService) {
+            ActivityService activityService,
+            NotificationService notificationService) {
 
         this.taskRepository = taskRepository;
         this.projectRepository = projectRepository;
         this.userRepository = userRepository;
         this.activityService = activityService;
+        this.notificationService = notificationService;
     }
 
     public TaskResponse createTask(TaskRequest request) {
@@ -45,7 +48,6 @@ public class TaskService {
         updateTaskFields(task, request);
 
         Task savedTask = taskRepository.save(task);
-
         User currentUser = getCurrentUser();
 
         activityService.logActivity(
@@ -55,6 +57,13 @@ public class TaskService {
                 currentUser.getName() + " created task #" + savedTask.getId(),
                 null,
                 savedTask.getTitle()
+        );
+
+        notifyAssignee(
+                savedTask,
+                currentUser,
+                "You have been assigned to task: " + savedTask.getTitle(),
+                "TASK_ASSIGNED"
         );
 
         return mapToResponse(savedTask);
@@ -118,6 +127,9 @@ public class TaskService {
         TaskStatus oldStatus = task.getStatus();
         TaskPriority oldPriority = task.getPriority();
         User oldAssignee = task.getAssignee();
+        String oldTitle = task.getTitle();
+        String oldDescription = task.getDescription();
+        var oldDueDate = task.getDueDate();
 
         updateTaskFields(task, request);
 
@@ -135,6 +147,14 @@ public class TaskService {
                     oldStatus != null ? oldStatus.name() : null,
                     savedTask.getStatus().name()
             );
+
+            notifyAssignee(
+                    savedTask,
+                    currentUser,
+                    "The status of your task '" + savedTask.getTitle()
+                            + "' has changed to " + savedTask.getStatus(),
+                    "TASK_CHANGED"
+            );
         }
 
         if (!Objects.equals(oldPriority, savedTask.getPriority())) {
@@ -147,6 +167,14 @@ public class TaskService {
                             + " to " + savedTask.getPriority(),
                     oldPriority != null ? oldPriority.name() : null,
                     savedTask.getPriority().name()
+            );
+
+            notifyAssignee(
+                    savedTask,
+                    currentUser,
+                    "The priority of your task '" + savedTask.getTitle()
+                            + "' has changed to " + savedTask.getPriority(),
+                    "TASK_CHANGED"
             );
         }
 
@@ -166,6 +194,28 @@ public class TaskService {
                     oldAssignee != null ? oldAssignee.getName() : null,
                     savedTask.getAssignee() != null
                             ? savedTask.getAssignee().getName() : null
+            );
+
+            notifyAssignee(
+                    savedTask,
+                    currentUser,
+                    "You have been assigned to task: " + savedTask.getTitle(),
+                    "TASK_ASSIGNED"
+            );
+        }
+
+        boolean otherDetailsChanged =
+                !Objects.equals(oldTitle, savedTask.getTitle())
+                        || !Objects.equals(oldDescription, savedTask.getDescription())
+                        || !Objects.equals(oldDueDate, savedTask.getDueDate());
+
+        if (otherDetailsChanged) {
+            notifyAssignee(
+                    savedTask,
+                    currentUser,
+                    "The details of your task '" + savedTask.getTitle()
+                            + "' have been updated",
+                    "TASK_CHANGED"
             );
         }
 
@@ -207,6 +257,13 @@ public class TaskService {
                 user.getName()
         );
 
+        notifyAssignee(
+                savedTask,
+                currentUser,
+                "You have been assigned to task: " + savedTask.getTitle(),
+                "TASK_ASSIGNED"
+        );
+
         return mapToResponse(savedTask);
     }
 
@@ -234,6 +291,14 @@ public class TaskService {
                         + " to " + status,
                 oldStatus != null ? oldStatus.name() : null,
                 status != null ? status.name() : null
+        );
+
+        notifyAssignee(
+                savedTask,
+                currentUser,
+                "The status of your task '" + savedTask.getTitle()
+                        + "' has changed to " + status,
+                "TASK_CHANGED"
         );
 
         return mapToResponse(savedTask);
@@ -265,7 +330,34 @@ public class TaskService {
                 priority != null ? priority.name() : null
         );
 
+        notifyAssignee(
+                savedTask,
+                currentUser,
+                "The priority of your task '" + savedTask.getTitle()
+                        + "' has changed to " + priority,
+                "TASK_CHANGED"
+        );
+
         return mapToResponse(savedTask);
+    }
+
+    private void notifyAssignee(
+            Task task,
+            User currentUser,
+            String message,
+            String type) {
+
+        User assignee = task.getAssignee();
+
+        if (assignee != null
+                && !Objects.equals(assignee.getId(), currentUser.getId())) {
+
+            notificationService.createNotification(
+                    assignee,
+                    message,
+                    type
+            );
+        }
     }
 
     private User getCurrentUser() {
@@ -341,4 +433,3 @@ public class TaskService {
         return response;
     }
 }
-

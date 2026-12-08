@@ -1,3 +1,4 @@
+
 package com.example.demo.service;
 
 import com.example.demo.dto.CommentRequest;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class CommentService {
@@ -22,13 +24,18 @@ public class CommentService {
     private final CommentRepository commentRepository;
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
-    public CommentService(CommentRepository commentRepository,
-                          TaskRepository taskRepository,
-                          UserRepository userRepository) {
+    public CommentService(
+            CommentRepository commentRepository,
+            TaskRepository taskRepository,
+            UserRepository userRepository,
+            NotificationService notificationService) {
+
         this.commentRepository = commentRepository;
         this.taskRepository = taskRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     public CommentResponse addComment(Long taskId, CommentRequest request) {
@@ -44,7 +51,22 @@ public class CommentService {
         comment.setTask(task);
         comment.setUser(user);
 
-        return toResponse(commentRepository.save(comment));
+        Comment savedComment = commentRepository.save(comment);
+
+        User assignee = task.getAssignee();
+
+        if (assignee != null
+                && !Objects.equals(assignee.getId(), user.getId())) {
+
+            notificationService.createNotification(
+                    assignee,
+                    user.getName() + " commented on your task: "
+                            + task.getTitle(),
+                    "TASK_COMMENTED"
+            );
+        }
+
+        return toResponse(savedComment);
     }
 
     public List<CommentResponse> getTaskComments(Long taskId) {
@@ -70,7 +92,8 @@ public class CommentService {
 
         if (!comment.getUser().getId().equals(currentUser.getId())) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "You can only edit your own comments");
+                    HttpStatus.FORBIDDEN,
+                    "You can only edit your own comments");
         }
 
         comment.setContent(request.getContent());
@@ -88,7 +111,8 @@ public class CommentService {
 
         if (!comment.getUser().getId().equals(currentUser.getId())) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "You can only delete your own comments");
+                    HttpStatus.FORBIDDEN,
+                    "You can only delete your own comments");
         }
 
         commentRepository.delete(comment);
