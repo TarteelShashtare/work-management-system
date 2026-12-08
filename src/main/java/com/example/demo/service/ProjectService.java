@@ -1,3 +1,4 @@
+
 package com.example.demo.service;
 
 import com.example.demo.dto.ProjectRequest;
@@ -23,14 +24,18 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final OrganizationRepository organizationRepository;
+    private final NotificationService notificationService;
 
     public ProjectService(
             ProjectRepository projectRepository,
             UserRepository userRepository,
-            OrganizationRepository organizationRepository) {
+            OrganizationRepository organizationRepository,
+            NotificationService notificationService) {
+
         this.projectRepository = projectRepository;
         this.userRepository = userRepository;
         this.organizationRepository = organizationRepository;
+        this.notificationService = notificationService;
     }
 
     public ProjectResponse createProject(ProjectRequest request) {
@@ -68,9 +73,22 @@ public class ProjectService {
         Project project = findProject(projectId);
         User user = findUser(userId);
 
-        project.getMembers().add(user);
+        boolean alreadyMember = project.getMembers()
+                .stream()
+                .anyMatch(member -> member.getId().equals(user.getId()));
 
-        return mapToResponse(projectRepository.save(project));
+        if (!alreadyMember) {
+            project.getMembers().add(user);
+            projectRepository.save(project);
+
+            notificationService.createNotification(
+                    user,
+                    "You have been added to project: " + project.getName(),
+                    "PROJECT_ADDED"
+            );
+        }
+
+        return mapToResponse(project);
     }
 
     public ProjectResponse removeMember(Long projectId, Long userId) {
@@ -88,7 +106,8 @@ public class ProjectService {
         Organization organization = organizationRepository
                 .findById(request.getOrganizationId())
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Organization not found with id: " + request.getOrganizationId()));
+                        "Organization not found with id: "
+                                + request.getOrganizationId()));
 
         project.setName(request.getName());
         project.setDescription(request.getDescription());
