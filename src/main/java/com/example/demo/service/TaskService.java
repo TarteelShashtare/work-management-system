@@ -8,13 +8,16 @@ import com.example.demo.exception.ResourceNotFoundException;
 import com.example.demo.repository.TaskRepository;
 import com.example.demo.repository.ProjectRepository;
 import com.example.demo.repository.UserRepository;
+import com.example.demo.repository.TaskSpecification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.example.demo.repository.TaskSpecification;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @Transactional
@@ -23,21 +26,38 @@ public class TaskService {
     private final TaskRepository taskRepository;
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
+    private final ActivityService activityService;
 
     public TaskService(
             TaskRepository taskRepository,
             ProjectRepository projectRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            ActivityService activityService) {
+
         this.taskRepository = taskRepository;
         this.projectRepository = projectRepository;
         this.userRepository = userRepository;
+        this.activityService = activityService;
     }
 
     public TaskResponse createTask(TaskRequest request) {
         Task task = new Task();
         updateTaskFields(task, request);
 
-        return mapToResponse(taskRepository.save(task));
+        Task savedTask = taskRepository.save(task);
+
+        User currentUser = getCurrentUser();
+
+        activityService.logActivity(
+                savedTask,
+                currentUser,
+                "TASK_CREATED",
+                currentUser.getName() + " created task #" + savedTask.getId(),
+                null,
+                savedTask.getTitle()
+        );
+
+        return mapToResponse(savedTask);
     }
 
     public List<TaskResponse> getAllTasks() {
@@ -46,6 +66,7 @@ public class TaskService {
                 .map(this::mapToResponse)
                 .toList();
     }
+
     public List<TaskResponse> searchTasks(
             TaskStatus status,
             TaskPriority priority,
@@ -93,9 +114,62 @@ public class TaskService {
 
     public TaskResponse updateTask(Long id, TaskRequest request) {
         Task task = findTask(id);
+
+        TaskStatus oldStatus = task.getStatus();
+        TaskPriority oldPriority = task.getPriority();
+        User oldAssignee = task.getAssignee();
+
         updateTaskFields(task, request);
 
-        return mapToResponse(taskRepository.save(task));
+        Task savedTask = taskRepository.save(task);
+        User currentUser = getCurrentUser();
+
+        if (!Objects.equals(oldStatus, savedTask.getStatus())) {
+            activityService.logActivity(
+                    savedTask,
+                    currentUser,
+                    "TASK_STATUS_CHANGED",
+                    currentUser.getName() + " changed the status of task #"
+                            + savedTask.getId() + " from " + oldStatus
+                            + " to " + savedTask.getStatus(),
+                    oldStatus != null ? oldStatus.name() : null,
+                    savedTask.getStatus().name()
+            );
+        }
+
+        if (!Objects.equals(oldPriority, savedTask.getPriority())) {
+            activityService.logActivity(
+                    savedTask,
+                    currentUser,
+                    "TASK_PRIORITY_CHANGED",
+                    currentUser.getName() + " changed the priority of task #"
+                            + savedTask.getId() + " from " + oldPriority
+                            + " to " + savedTask.getPriority(),
+                    oldPriority != null ? oldPriority.name() : null,
+                    savedTask.getPriority().name()
+            );
+        }
+
+        Long oldAssigneeId = oldAssignee != null ? oldAssignee.getId() : null;
+        Long newAssigneeId = savedTask.getAssignee() != null
+                ? savedTask.getAssignee().getId() : null;
+
+        if (!Objects.equals(oldAssigneeId, newAssigneeId)) {
+            activityService.logActivity(
+                    savedTask,
+                    currentUser,
+                    "TASK_ASSIGNED",
+                    currentUser.getName() + " changed the assignee of task #"
+                            + savedTask.getId() + " to "
+                            + (savedTask.getAssignee() != null
+                            ? savedTask.getAssignee().getName() : "Nobody"),
+                    oldAssignee != null ? oldAssignee.getName() : null,
+                    savedTask.getAssignee() != null
+                            ? savedTask.getAssignee().getName() : null
+            );
+        }
+
+        return mapToResponse(savedTask);
     }
 
     public void deleteTask(Long id) {
@@ -110,23 +184,97 @@ public class TaskService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("User not found"));
 
+        User oldAssignee = task.getAssignee();
+
+        if (oldAssignee != null &&
+                Objects.equals(oldAssignee.getId(), user.getId())) {
+            return mapToResponse(task);
+        }
+
+        User currentUser = getCurrentUser();
+
         task.setAssignee(user);
 
-        return mapToResponse(taskRepository.save(task));
+        Task savedTask = taskRepository.save(task);
+
+        activityService.logActivity(
+                savedTask,
+                currentUser,
+                "TASK_ASSIGNED",
+                currentUser.getName() + " assigned task #"
+                        + savedTask.getId() + " to " + user.getName(),
+                oldAssignee != null ? oldAssignee.getName() : null,
+                user.getName()
+        );
+
+        return mapToResponse(savedTask);
     }
 
     public TaskResponse changeTaskStatus(Long taskId, TaskStatus status) {
         Task task = findTask(taskId);
+
+        TaskStatus oldStatus = task.getStatus();
+
+        if (Objects.equals(oldStatus, status)) {
+            return mapToResponse(task);
+        }
+
+        User currentUser = getCurrentUser();
+
         task.setStatus(status);
 
-        return mapToResponse(taskRepository.save(task));
+        Task savedTask = taskRepository.save(task);
+
+        activityService.logActivity(
+                savedTask,
+                currentUser,
+                "TASK_STATUS_CHANGED",
+                currentUser.getName() + " changed the status of task #"
+                        + savedTask.getId() + " from " + oldStatus
+                        + " to " + status,
+                oldStatus != null ? oldStatus.name() : null,
+                status != null ? status.name() : null
+        );
+
+        return mapToResponse(savedTask);
     }
 
     public TaskResponse changeTaskPriority(Long taskId, TaskPriority priority) {
         Task task = findTask(taskId);
+
+        TaskPriority oldPriority = task.getPriority();
+
+        if (Objects.equals(oldPriority, priority)) {
+            return mapToResponse(task);
+        }
+
+        User currentUser = getCurrentUser();
+
         task.setPriority(priority);
 
-        return mapToResponse(taskRepository.save(task));
+        Task savedTask = taskRepository.save(task);
+
+        activityService.logActivity(
+                savedTask,
+                currentUser,
+                "TASK_PRIORITY_CHANGED",
+                currentUser.getName() + " changed the priority of task #"
+                        + savedTask.getId() + " from " + oldPriority
+                        + " to " + priority,
+                oldPriority != null ? oldPriority.name() : null,
+                priority != null ? priority.name() : null
+        );
+
+        return mapToResponse(savedTask);
+    }
+
+    private User getCurrentUser() {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        return userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("User not found"));
     }
 
     private void updateTaskFields(Task task, TaskRequest request) {
